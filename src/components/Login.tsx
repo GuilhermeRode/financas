@@ -6,12 +6,12 @@ import { Logo } from "./ui"
  * Login sem senha: o Supabase manda um e-mail com link (e código, se o modelo do e-mail tiver {{ .Token }}).
  * O código é o caminho que funciona no app instalado no iPhone (o link abre no Safari, fora do app).
  */
-export function Login() {
+export function Login({ initialMsg = null }: { initialMsg?: string | null }) {
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(initialMsg)
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -22,7 +22,7 @@ export function Login() {
       options: { emailRedirectTo: location.origin + location.pathname },
     })
     setBusy(false)
-    if (error) setMsg(error.status === 429 ? "Muitas tentativas. Espere alguns minutos e tente de novo." : "Não foi possível enviar o e-mail. Confira o endereço.")
+    if (error) setMsg(error.status === 429 ? "O Supabase limita o envio de e-mails (poucos por hora). Espere e use o link do último e-mail que chegou." : "Não foi possível enviar o e-mail. Confira o endereço.")
     else setSent(true)
   }
 
