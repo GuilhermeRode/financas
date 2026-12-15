@@ -3,8 +3,8 @@ import { supabase } from "../lib/supabase"
 import { Logo } from "./ui"
 
 /**
- * Login sem senha: o Supabase manda um e-mail com link (e código, se o modelo do e-mail tiver {{ .Token }}).
- * O código é o caminho que funciona no app instalado no iPhone (o link abre no Safari, fora do app).
+ * Login sem senha: o Supabase manda um código de 6 dígitos por e-mail (modelo "Magic Link" com {{ .Token }}, SMTP via Resend).
+ * Código em vez de link: funciona em qualquer navegador e no app instalado no iPhone.
  */
 export function Login({ initialMsg = null }: { initialMsg?: string | null }) {
   const [email, setEmail] = useState("")
@@ -22,7 +22,7 @@ export function Login({ initialMsg = null }: { initialMsg?: string | null }) {
       options: { emailRedirectTo: location.origin + location.pathname },
     })
     setBusy(false)
-    if (error) setMsg(error.status === 429 ? "O Supabase limita o envio de e-mails (poucos por hora). Espere e use o link do último e-mail que chegou." : "Não foi possível enviar o e-mail. Confira o endereço.")
+    if (error) setMsg(error.status === 429 ? "Muitos pedidos de código seguidos. Espere alguns minutos e use o código do último e-mail." : "Não foi possível enviar o e-mail. Confira o endereço.")
     else setSent(true)
   }
 
@@ -45,22 +45,23 @@ export function Login({ initialMsg = null }: { initialMsg?: string | null }) {
         {!sent ? (
           <form onSubmit={send} className="box">
             <h1>Entrar</h1>
-            <p>Enviaremos um link de acesso para o seu e-mail. Não precisa de senha.</p>
+            <p>Enviaremos um código de 6 dígitos para o seu e-mail. Não precisa de senha.</p>
             <input className="inp" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="seu@email.com" aria-label="E-mail" />
-            <button className="btn pri" disabled={busy}>{busy ? "Enviando…" : "Enviar link"}</button>
+            <button className="btn pri" disabled={busy}>{busy ? "Enviando…" : "Enviar código"}</button>
           </form>
         ) : (
           <form onSubmit={verify} className="box">
             <h1>Confira seu e-mail</h1>
             <p>
-              Enviamos um e-mail para <b>{email}</b>. Toque no link — ou, se o e-mail trouxer um código, digite-o abaixo.
+              Enviamos um código para <b>{email}</b>. Digite-o abaixo (vale por 1 hora; use o do e-mail mais recente).
             </p>
             <input
               className="inp code"
               inputMode="numeric"
               autoComplete="one-time-code"
               required
-              pattern="\d{6,10}"
+              pattern="\d{6}"
+              maxLength={6}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
               placeholder="Código"
