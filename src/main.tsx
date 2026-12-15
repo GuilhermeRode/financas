@@ -39,4 +39,6 @@ createRoot(document.getElementById("root")!).render(
 
 if ("serviceWorker" in navigator && location.protocol === "https:")
   addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}))
+// em desenvolvimento um SW antigo serviria código velho do cache: remove
+else if (import.meta.env.DEV) navigator.serviceWorker?.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()))
 navigator.storage?.persist?.().catch(() => {})

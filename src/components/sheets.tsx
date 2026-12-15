@@ -29,7 +29,7 @@ function Seg<T extends string>({ value, onChange, opts, label }: { value: T; onC
     <div className="seg" role="radiogroup" aria-label={label} style={{ "--n": opts.length } as React.CSSProperties}>
       {opts.map(([v, l]) => (
         <label key={v}>
-          <input type="radio" checked={value === v} onChange={() => onChange(v)} />
+          <input type="radio" value={v} checked={value === v} onChange={() => onChange(v)} />
           {l}
         </label>
       ))}
@@ -38,6 +38,9 @@ function Seg<T extends string>({ value, onChange, opts, label }: { value: T; onC
 }
 
 // ---------- lançamento ----------
+const NUM = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const norm = (s: string) => s.replace(/\s+/g, " ").trim()
+
 export function TxSheet({ t, cats, txs, month, onSave, onDelete, onClose }: {
   t: Tx | null
   cats: Category[]
@@ -49,11 +52,11 @@ export function TxSheet({ t, cats, txs, month, onSave, onDelete, onClose }: {
 }) {
   const now = today()
   const [type, setType] = useState<Kind>(t?.type ?? "d")
-  const [val, setVal] = useState(t ? centsToInput(t.amount) : "")
+  const [cents, setCents] = useState(t?.amount ?? 0)
   const [desc, setDesc] = useState(t?.desc ?? "")
   const [cat, setCat] = useState<string | null>(t?.cat ?? null)
   const [date, setDate] = useState(t?.date ?? (month === now.slice(0, 7) ? now : month + "-01"))
-  const [paid, setPaid] = useState(t ? t.paid : true)
+  const [paid, setPaid] = useState<boolean | null>(t ? t.paid : null) // null = automático pela data
   const [all, setAll] = useState(false)
   const [rep, setRep] = useState<Repeat>("1")
   const [n, setN] = useState(12)
@@ -63,64 +66,92 @@ export function TxSheet({ t, cats, txs, month, onSave, onDelete, onClose }: {
   useEffect(() => valRef.current?.focus(), [])
 
   const options = cats.filter((c) => c.type === type)
-  const sel = options.some((c) => c.id === cat) ? cat : (options[0]?.id ?? null)
-  const cents = parseMoney(val)
+  // histórico do tipo, mais recente primeiro: sugere categoria e descrições
+  const past = txs.filter((x) => x.type === type && x.id !== t?.id).sort((a, b) => b.date.localeCompare(a.date))
+  const lastCat = past.find((x) => options.some((c) => c.id === x.cat))?.cat ?? null
+  const sel = options.some((c) => c.id === cat) ? cat : lastCat
+  const descs = [...new Set(past.map((x) => x.desc))].slice(0, 50)
+  const isPaid = paid ?? date <= now
   const count = Math.min(LIMITS.maxRepeat, Math.max(2, n || 2))
-  const hint = rep === "p" && cents > 0 ? `${count}x de ${money(Math.floor(cents / count))} — uma por mês, a partir da data escolhida`
-    : rep === "m" && cents > 0 ? `${count} lançamentos de ${money(cents)}, um por mês` : ""
+  const series = !t && rep !== "1"
+  const hint = rep === "p" && cents > 0 ? `${count}x de ${money(Math.floor(cents / count))}, uma por mês a partir da data escolhida.`
+    : rep === "m" && cents > 0 ? `${money(cents)} todo mês, por ${count} meses.` : ""
+
+  const onDesc = (v: string) => {
+    setDesc(v)
+    // escolheu uma descrição já usada: traz a categoria dela (se a pessoa não escolheu outra)
+    const hit = past.find((x) => x.desc.toLowerCase() === norm(v).toLowerCase())
+    if (hit?.cat && cat === null && options.some((c) => c.id === hit.cat)) setCat(hit.cat)
+  }
 
   const submit = () => {
-    const d = desc.replace(/\s+/g, " ").trim()
-    const e = !(cents > 0) ? "Informe um valor maior que zero."
+    const d = norm(desc)
+    const e = !(cents > 0) ? "Digite o valor."
       : cents > LIMITS.maxCents ? "Valor alto demais."
-      : !d ? "Escreva uma descrição."
+      : !d ? "Escreva uma descrição, por exemplo \u201cConta de luz\u201d."
       : !sel ? "Escolha uma categoria."
       : !/^\d{4}-\d{2}-\d{2}$/.test(date) ? "Escolha uma data." : ""
     if (e) return setErr(e)
     if (t) {
-      const next = { ...t, desc: d, amount: cents, date, cat: sel, type, paid }
+      const next = { ...t, desc: d, amount: cents, date, cat: sel, type, paid: isPaid }
       const rest = all && t.grp ? txs.filter((x) => x.grp === t.grp && x.date > t.date).map((x) => ({ ...x, desc: d, cat: sel, type, amount: cents })) : []
       onSave([next, ...rest], "Transação atualizada")
     } else {
-      const ts = makeSeries({ desc: d, amount: cents, type, date, cat: sel, paid }, rep, count)
-      onSave(ts, ts.length > 1 ? `${ts.length} lançamentos criados` : "Transação adicionada")
+      const ts = makeSeries({ desc: d, amount: cents, type, date, cat: sel, paid: isPaid }, rep, count)
+      onSave(ts, ts.length > 1 ? `${ts.length} lançamentos criados` : type === "r" ? "Receita adicionada" : "Despesa adicionada")
     }
   }
 
+  const label = t ? "Salvar alterações"
+    : series ? `Adicionar ${count} ${rep === "p" ? "parcelas" : "meses"}`
+    : type === "r" ? "Adicionar receita" : "Adicionar despesa"
+
   return (
     <Sheet title={t ? "Editar transação" : "Nova transação"} onClose={onClose} onSubmit={submit}>
-      <Seg label="Tipo" value={type} onChange={setType} opts={[["d", "Despesa"], ["r", "Receita"]]} />
-      <div className={"amt " + type}>
+      <Seg label="Tipo" value={type} onChange={(v) => { setType(v); setCat(null); setErr("") }} opts={[["d", "Despesa"], ["r", "Receita"]]} />
+      <label className={"amt " + type}>
         <span>R$</span>
-        <input ref={valRef} inputMode="decimal" placeholder="0,00" aria-label="Valor" value={val} maxLength={18} onChange={(e) => setVal(e.target.value)} />
-      </div>
+        <input
+          ref={valRef}
+          inputMode="numeric"
+          enterKeyHint="next"
+          placeholder="0,00"
+          aria-label="Valor"
+          value={cents ? NUM.format(cents / 100) : ""}
+          onChange={(e) => { setCents(Number(e.target.value.replace(/\D/g, "").slice(0, 13)) || 0); setErr("") }}
+        />
+      </label>
       <label className="fld">
         <span>Descrição</span>
-        <input className="inp" maxLength={LIMITS.desc} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Ex.: Conta de luz" />
+        <input className="inp" list="tx-descs" maxLength={LIMITS.desc} value={desc} onChange={(e) => onDesc(e.target.value)} placeholder={type === "r" ? "Ex.: Salário" : "Ex.: Conta de luz"} />
+        <datalist id="tx-descs">{descs.map((d) => <option key={d} value={d} />)}</datalist>
       </label>
       <div className="fld">
         <span className="lbl">Categoria</span>
         <div className="cpick" role="radiogroup" aria-label="Categoria">
           {options.length ? options.map((c) => (
             <label key={c.id}>
-              <input type="radio" name="cat" checked={sel === c.id} onChange={() => setCat(c.id)} />
+              <input type="radio" name="cat" checked={sel === c.id} onChange={() => { setCat(c.id); setErr("") }} />
               <Ci c={c} />
               {c.name}
             </label>
-          )) : <p className="hint">Crie uma categoria em Categorias.</p>}
+          )) : <p className="hint">Crie uma categoria de {type === "r" ? "receita" : "despesa"} em Categorias.</p>}
         </div>
       </div>
       <div className="fld">
         <span className="lbl">Data</span>
         <div className="dates">
-          <button type="button" className="chip" onClick={() => setDate(now)}>Hoje</button>
-          <button type="button" className="chip" onClick={() => setDate(addDays(now, -1))}>Ontem</button>
+          <button type="button" className="chip" aria-pressed={date === now} onClick={() => setDate(now)}>Hoje</button>
+          <button type="button" className="chip" aria-pressed={date === addDays(now, -1)} onClick={() => setDate(addDays(now, -1))}>Ontem</button>
           <input className="inp" type="date" aria-label="Data" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
       </div>
       <label className="tgl">
-        <span>{type === "r" ? "Já foi recebido" : "Já foi pago"}</span>
-        <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
+        <span>
+          {type === "r" ? "Já recebi" : "Já paguei"}
+          {!isPaid && <small>Fica pendente até você marcar como {type === "r" ? "recebido" : "pago"}</small>}
+        </span>
+        <input type="checkbox" checked={isPaid} onChange={(e) => setPaid(e.target.checked)} />
       </label>
       {t ? (
         t.grp && (
@@ -130,26 +161,22 @@ export function TxSheet({ t, cats, txs, month, onSave, onDelete, onClose }: {
           </label>
         )
       ) : (
-        <>
-          <div className="fld">
-            <span className="lbl">Repetição</span>
-            <Seg label="Repetição" value={rep} onChange={setRep} opts={[["1", "Única"], ["m", "Fixa mensal"], ["p", "Parcelada"]]} />
-          </div>
-          {rep !== "1" && (
-            <div className="fld">
-              <span className="lbl">{rep === "p" ? "Número de parcelas" : "Por quantos meses"}</span>
-              <div className="stp">
-                <button type="button" aria-label="Menos" onClick={() => setN(Math.max(2, count - 1))}>−</button>
-                <input className="inp" type="number" min={2} max={LIMITS.maxRepeat} value={n} aria-label="Quantidade" onChange={(e) => setN(parseInt(e.target.value) || 0)} />
-                <button type="button" aria-label="Mais" onClick={() => setN(Math.min(LIMITS.maxRepeat, count + 1))}>+</button>
-              </div>
+        <div className="fld">
+          <span className="lbl">Repetir</span>
+          <Seg label="Repetir" value={rep} onChange={setRep} opts={[["1", "Não"], ["m", "Todo mês"], ["p", "Parcelado"]]} />
+          {series && (
+            <div className="stp">
+              <span>{rep === "p" ? "Parcelas" : "Meses"}</span>
+              <button type="button" aria-label="Menos" onClick={() => setN(Math.max(2, count - 1))}>−</button>
+              <input className="inp" type="number" min={2} max={LIMITS.maxRepeat} value={n} aria-label={rep === "p" ? "Número de parcelas" : "Número de meses"} onChange={(e) => setN(parseInt(e.target.value) || 0)} />
+              <button type="button" aria-label="Mais" onClick={() => setN(Math.min(LIMITS.maxRepeat, count + 1))}>+</button>
             </div>
           )}
-        </>
+          {hint && <p className="hint">{hint}</p>}
+        </div>
       )}
-      {hint && <p className="hint">{hint}</p>}
-      {err && <p className="err" role="alert">{err}</p>}
       <div className="acts">
+        {err && <p className="err" role="alert">{err}</p>}
         {t && !confirm && <button type="button" className="btn dan" onClick={() => setConfirm(true)}>Excluir</button>}
         {t && confirm ? (
           <>
@@ -164,7 +191,7 @@ export function TxSheet({ t, cats, txs, month, onSave, onDelete, onClose }: {
             </button>
           </>
         ) : (
-          <button className="btn pri">Salvar</button>
+          <button className="btn pri">{label}</button>
         )}
       </div>
     </Sheet>
