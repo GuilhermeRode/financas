@@ -197,8 +197,6 @@ select.sel{min-height:40px;border-radius:999px;border:1px solid var(--line);back
 .login{min-height:100dvh;display:grid;place-items:center;padding:24px}
 .login .box{width:min(380px,100%);display:grid;gap:14px}
 .login p{margin:0;color:var(--mut);font-size:14px}
-.login .code{text-align:center;letter-spacing:.3em;font-size:20px}
-.login .lnk{color:var(--mut);font-size:14px;min-height:40px}
 .login .btn{width:100%}
 .btn:disabled{opacity:.55;cursor:default}
 @media(min-width:861px){.sync .out{display:none}}

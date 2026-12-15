@@ -9,22 +9,9 @@ import { configured, supabase } from "./lib/supabase"
 
 function Root() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
-  const [linkError, setLinkError] = useState<string | null>(null)
   useEffect(() => {
     if (!configured) return
-    // link do e-mail: o Supabase devolve ?code= (troca no client) ou ?error_description= / #error_description=
-    const url = new URLSearchParams(location.search + "&" + location.hash.slice(1))
-    const hadLink = url.has("code") || url.has("error_description")
-    supabase.auth.getSession().then(({ data, error }) => {
-      setSession(data.session)
-      if (hadLink && !data.session) {
-        setLinkError(
-          "Esse link não funcionou (" + (error?.message || url.get("error_description") || "expirado") + "). " +
-            "Use sempre o e-mail mais recente e abra o link neste mesmo navegador em que você pediu.",
-        )
-        history.replaceState(null, "", location.pathname)
-      }
-    })
+    supabase.auth.getSession().then(({ data }) => setSession(data.session))
     const { data } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s)
       // tira o ?code= do link mágico da barra de endereço
@@ -40,7 +27,7 @@ function Root() {
       </p>
     )
   if (session === undefined) return null
-  return session ? <App key={session.user.id} uid={session.user.id} email={session.user.email ?? ""} /> : <Login initialMsg={linkError} />
+  return session ? <App key={session.user.id} uid={session.user.id} email={session.user.email ?? ""} /> : <Login />
 }
 
 createRoot(document.getElementById("root")!).render(
