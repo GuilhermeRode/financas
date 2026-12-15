@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import {
-  addDays, centsToInput, LIMITS, makeSeries, money, newId, PAL, parseMoney, PICK, today,
+  addDays, centsToInput, mShort, LIMITS, makeSeries, money, newId, PAL, parseMoney, PICK, today,
   type Category, type Kind, type Repeat, type Tx,
 } from "../lib/model"
 import { Ci, Icon } from "./ui"
@@ -72,6 +72,8 @@ export function TxSheet({ t, cats, txs, month, onSave, onDelete, onClose }: {
   const sel = options.some((c) => c.id === cat) ? cat : lastCat
   const descs = [...new Set(past.map((x) => x.desc))].slice(0, 50)
   const isPaid = paid ?? date <= now
+  const yest = addDays(now, -1)
+  const other = date !== now && date !== yest
   const count = Math.min(LIMITS.maxRepeat, Math.max(2, n || 2))
   const series = !t && rep !== "1"
   const hint = rep === "p" && cents > 0 ? `${count}x de ${money(Math.floor(cents / count))}, uma por mês a partir da data escolhida.`
@@ -140,10 +142,14 @@ export function TxSheet({ t, cats, txs, month, onSave, onDelete, onClose }: {
       </div>
       <div className="fld">
         <span className="lbl">Data</span>
-        <div className="dates">
-          <button type="button" className="chip" aria-pressed={date === now} onClick={() => setDate(now)}>Hoje</button>
-          <button type="button" className="chip" aria-pressed={date === addDays(now, -1)} onClick={() => setDate(addDays(now, -1))}>Ontem</button>
-          <input className="inp" type="date" aria-label="Data" value={date} onChange={(e) => setDate(e.target.value)} />
+        <div className="seg dseg" role="group" aria-label="Data">
+          <button type="button" aria-pressed={date === now} onClick={() => setDate(now)}>Hoje</button>
+          <button type="button" aria-pressed={date === yest} onClick={() => setDate(yest)}>Ontem</button>
+          <label className={other ? "on" : ""}>
+            <Icon n="cal" />
+            {other ? `${+date.slice(8)} ${mShort(date)}${date.slice(0, 4) !== now.slice(0, 4) ? " " + date.slice(0, 4) : ""}` : "Outra data"}
+            <input type="date" aria-label="Escolher data" value={date} onClick={(e) => e.currentTarget.showPicker?.()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          </label>
         </div>
       </div>
       <label className="tgl">
